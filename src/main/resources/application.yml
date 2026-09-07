@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: ai-daily-digest
+  # M0-M2 阶段没有 MySQL/Redis，但 pom 里已经有 jpa + mysql 依赖。
+  # 不排除这两个自动配置，启动会直接报 "Failed to configure a DataSource"。
+  # M5 接数据库时，把下面三行删掉即可。
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+  # M3 / M5 才需要，先留空
+  # redis:
+  #   host: localhost
+  #   port: 6379
+  # datasource:
+  #   url: jdbc:mysql://localhost:3306/ai_digest
+  #   username: root
+  #   password:
+server:
+  port: 8080
+logging:
+  # 日志同时写到文件：项目目录下 logs/ai-daily-digest.log
+  # （Windows 控制台中文会乱码，看文件更省事）
+  charset:
+    console: UTF-8
+    file: UTF-8
+  file:
+    name: logs/ai-daily-digest.log
+  # 精简格式：时间 级别 [线程名] 类名 - 内容（线程名是并发证据的关键）
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{20} - %msg%n"
+    file: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{20} - %msg%n"
+  level:
+    com.bupt.aidigest: DEBUG
