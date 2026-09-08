@@ -2,7 +2,7 @@
 
 > 这是你（2027 届北邮 CS 本科）Java 后端 / AI 应用方向的**主推简历项目**。
 > 它从零构建，每个模块同时是：① 一个能跑的后端能力 ② 一个面试可深挖的话题 ③ 你学习系统里对应八股知识的实战落点。
-> **状态：2026-09-07 已推进到 M2 —— M0 跑通、M1 真实抓取、M2 并发多源均实测验证通过。** 详见下方「已跑通验证」。
+> **状态：2026-09-08 已推进到 M3 —— M0 骨架、M1 三源抓取、M2 并发编排、M3 Redis 去重+缓存均实测验证通过。** 详见下方「已跑通验证」。
 
 ## 为什么是它（而不是继续堆 vibe 项目）
 
@@ -88,3 +88,26 @@ curl http://localhost:8080/api/digest/run
 
 > 注意：InfoQ 是 RSS 2.0，与 Atom 有 3 处格式差异（entry/item、link 属性 vs 文本、时间格式），
 > 已在 `RssFetcher` 内部全部兼容 —— **上层代码零改动**。详见 `docs/踩坑记录.md` 坑 7。
+
+## M3：Redis 去重 + 缓存（2026-09-08 实测）
+
+**环境**：Docker Desktop + `redis:7` 容器（`docker run -d -p 6379:6379 --name redis7 redis:7`；容器已存在时报 name 冲突，`docker start redis7` 即可）。
+
+**① 去重铁证**（清空指纹后连跑两次 `/api/digest/run`）：
+
+| 源 | 第 1 次 | 第 2 次 |
+|---|---|---|
+| 阮一峰的网络日志 | new=3 / dup=0 | new=0 / dup=3 |
+| 博客园首页 | new=20 / dup=0 | new=0 / dup=20 |
+| InfoQ 中国 | new=20 / dup=0 | new=0 / dup=20 |
+
+核心在 `DedupService`：`SETNX dedup:article:{指纹} TTL=3天` —— 抢到 = 第一次见 = 放行；没抢到 = 见过 = 拦下。单命令原子，天然幂等。
+
+**② 缓存命中对比**（`GET /api/digest/latest`）：
+
+- 第 1 次：MISS → 回源重建 → 写缓存，**0.32s**，`fromCache=false`
+- 第 2 次：HIT，**0.054s**（快 6 倍），`fromCache=true`
+- TTL = 30min + 随机 0~5min（`ttl` 实测 2003s，防雪崩打散）
+
+`LatestCacheService` 读路径四步 = 三兄弟防御的完整实现：
+先查缓存 → 未命中 `SETNX` 互斥锁重建（**防击穿**）→ 等锁重试 → 兜底自建；写缓存 TTL 加随机（**防雪崩**）；本接口 key 固定无穿透风险，若按 id 查文章需缓存空值/布隆过滤器（**防穿透**）。

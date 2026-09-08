@@ -8,10 +8,12 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
       - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
-  # M3 / M5 才需要，先留空
-  # redis:
-  #   host: localhost
-  #   port: 6379
+  # M3：Redis（Docker 容器 redis7 已映射本机 6379）
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2s   # 连不上 Redis 2 秒就报错，别让请求卡死（兜底意识）
   # datasource:
   #   url: jdbc:mysql://localhost:3306/ai_digest
   #   username: root

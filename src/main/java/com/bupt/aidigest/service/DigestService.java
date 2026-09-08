@@ -13,15 +13,16 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 /**
- * M2：并发抓取编排。
+ * M2：并发抓取编排 + M3：Redis 指纹去重。
  *
  * <p>面试落点：
  * 1. List&lt;Fetcher&gt; 直接注入 —— Spring 把容器里所有 Fetcher 实现都收进来，
- *    加新源自动生效（体现 IoC 的威力，和手写 new 的对比就是学习系统里 IoC/DI 那一课）；
+ *    加新源自动生效（IoC 的威力）；
  * 2. supplyAsync(fetcher, pool) 把每个源提交到共享线程池 —— 各源互不等待；
  * 3. orTimeout(15s)：单源最慢 15 秒必须给结果，防某个源拖死整批（超时兜底）；
- * 4. exceptionally(...)：失败不向上抛，转成带 error 的 FetchResult —— 一个源挂了，
- *    不影响其它源正常返回（异常隔离）。
+ * 4. exceptionally(...)：失败不向上抛，转成带 error 的 FetchResult（异常隔离）；
+ * 5. M3 新增：每条抓到的文章过一遍 DedupService 的 SETNX 闸门，
+ *    第一次见的放行，见过的拦下 —— count = newCount + dupCount 恒成立。
  */
 @Slf4j
 @Service
@@ -29,12 +30,15 @@ public class DigestService {
 
     private final List<Fetcher> fetchers;
     private final ExecutorService fetcherExecutor;
+    private final DedupService dedupService;
 
     public DigestService(
             List<Fetcher> fetchers,
-            @Qualifier("fetcherExecutor") ExecutorService fetcherExecutor) {
+            @Qualifier("fetcherExecutor") ExecutorService fetcherExecutor,
+            DedupService dedupService) {
         this.fetchers = fetchers;
         this.fetcherExecutor = fetcherExecutor;
+        this.dedupService = dedupService;
     }
 
     /** 并发抓所有源，等全部结束（或超时）后统一返回。 */
@@ -64,28 +68,35 @@ public class DigestService {
                 .exceptionally(ex -> failedResult(fetcher, ex));
     }
 
-    /** 真正执行一次抓取，记录线程名与耗时 —— 日志里能直接看到"并发"证据。 */
+    /** 真正执行一次抓取 + 去重，记录线程名与耗时 —— 日志里能直接看到"并发"证据。 */
     private FetchResult fetchOne(Fetcher fetcher) {
         long start = System.currentTimeMillis();
         String name = displayName(fetcher);
         log.info("[{}] fetch start on thread {}", name, Thread.currentThread().getName());
         try {
             List<SourceArticle> articles = fetcher.fetch();
+
+            // M3：指纹去重闸门 —— 每条过一遍 SETNX，第一次见的放行
+            List<SourceArticle> fresh = articles.stream().filter(dedupService::isNew).toList();
+            int dupCount = articles.size() - fresh.size();
+
             long costMs = System.currentTimeMillis() - start;
-            List<String> titles = articles.stream().limit(5).map(SourceArticle::getTitle).toList();
-            log.info("[{}] fetch done: {} articles, {} ms", name, articles.size(), costMs);
-            return new FetchResult(fetcher.sourceId(), name, articles.size(), titles, costMs, null);
+            List<String> titles = fresh.stream().limit(5).map(SourceArticle::getTitle).toList();
+            log.info("[{}] fetch done: {} articles ({} new / {} dup), {} ms",
+                    name, articles.size(), fresh.size(), dupCount, costMs);
+            return new FetchResult(fetcher.sourceId(), name, articles.size(),
+                    fresh.size(), dupCount, titles, costMs, null);
         } catch (Exception e) {
             long costMs = System.currentTimeMillis() - start;
             log.warn("[{}] fetch failed after {} ms: {}", name, costMs, e.getMessage());
-            return new FetchResult(fetcher.sourceId(), name, 0, List.of(), costMs, e.getMessage());
+            return new FetchResult(fetcher.sourceId(), name, 0, 0, 0, List.of(), costMs, e.getMessage());
         }
     }
 
     private FetchResult failedResult(Fetcher fetcher, Throwable ex) {
         String name = displayName(fetcher);
         log.warn("[{}] future completed exceptionally: {}", name, rootMessage(ex));
-        return new FetchResult(fetcher.sourceId(), name, 0, List.of(), -1, rootMessage(ex));
+        return new FetchResult(fetcher.sourceId(), name, 0, 0, 0, List.of(), -1, rootMessage(ex));
     }
 
     private String displayName(Fetcher fetcher) {
