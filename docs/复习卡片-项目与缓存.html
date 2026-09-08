@@ -199,6 +199,17 @@
   <text x="340" y="292" text-anchor="middle" fill="#50fa7b" font-size="11" data-page-node-id="CrV7dzRBDdhOcJOdukoDrI">实测：连打5次 → 200 200 200 429 429｜等 6 秒 → 200（攒到1.2个）｜紧接着 → 429（剩0.2个）</text>
 </svg>
 
+<!-- ═══════════ AOP ═══════════ -->
+<h2>AOP 与代理（2026-09-09 凌晨重讲版）</h2>
+<div class="qa"><b>为什么需要 AOP？</b><br>给 100 个接口加耗时统计 = 400 行重复代码散落在 100 个文件，改格式要改 100 处，且与业务无关。这类"横切关注点"（日志/事务/权限/监控）抽出来，在门口统一织入，业务代码零改动。</div>
+<div class="qa"><b>五个术语</b><br><b>切面</b>=抽出来的逻辑（AccessLogAspect）｜<b>切点</b>=切在哪（execution 表达式）｜<b>通知</b>=什么时候干（@Around/@Before/@After…）｜<b>连接点</b>=被切中的那次调用｜<b>织入</b>=缝进去的动作（Spring 运行期用代理完成）。</div>
+<div class="qa"><b>JDK 动态代理 vs CGLIB</b><br>JDK：生成<b>实现同一接口</b>的类（需接口，比喻"同门师弟"）｜CGLIB：生成<b>子类重写方法</b>（不需接口，但 final 类/方法不行，比喻"儿子"）。<b>Boot 2.x 起默认 CGLIB</b>。</div>
+<div class="qa"><b>真实实测输出（不是背的）</b><br>纯 Java demo（docs/samples/ProxyDemo.java）：代理对象类名 = <code>$Proxy0</code>，<code>real == proxy</code> 为 <b>false</b> —— 代理是另一个对象。<br>本项目日志：<code>[aop] 代理类 = com.bupt.aidigest.web.DigestController$$SpringCGLIB$$0</code> / <code>真身类 = com.bupt.aidigest.web.DigestController</code>。</div>
+<div class="qa"><b>三必须（写 @Around 的翻车点）</b><br>① <code>pjp.proceed()</code> 放行，不写原方法不执行且不报错；② 必须 <code>return</code> 结果，否则调用方拿到 null；③ catch 里必须 <code>throw</code> 原样抛出，吞掉异常=上层以为正常（与事务失效同源）。</div>
+<div class="qa"><b>自调用为什么让事务失效</b><br><code>this.pay()</code> 的 <code>this</code> 是<b>真身</b>（代理内部藏的 target），不是代理对象。事务是代理开门时开启的，不走代理=没有门=没有事务。事务失效六场景是这条的推论。</div>
+<h3>AOP 60 秒话术</h3>
+<div class="script">项目里我用 AOP 给所有接口加了耗时监控和异常记录，一行业务代码没改。原理是 Spring 运行期给目标类生成代理对象——我项目里看到的是 DigestController$$SpringCGLIB$$0，是 CGLIB 生成的子类，因为 Boot 2.x 起默认走 CGLIB 而不是 JDK 动态代理；JDK 那种要求目标类必须实现接口。调用方拿到的一直是代理，代理先执行切面逻辑再调用真身。写 @Around 有三个必须：proceed() 放行不然原方法不执行、必须 return 结果不然调用方拿到 null、catch 里必须原样抛出不然上层以为一切正常。</div>
+
 <!-- ═══════════ 术语表 ═══════════ -->
 <h2 data-page-node-id="pRYRuHn7pQNAxHFuIvV3ZG">术语表</h2>
 <dl class="term" data-page-node-id="gCdCYgXcLR977wYGzAMcUp">
@@ -213,7 +224,7 @@
   <dt data-page-node-id="G0SvP7XEN41kR0CXJMA70f">幂等</dt><dd data-page-node-id="Cjb7KTfx997i2aNaZij8wX">同一操作执行多次与一次效果相同。SETNX 去重天然幂等。</dd>
   <dt data-page-node-id="6OcDE4zaXik9l0ycbim4HE">哨兵 / 集群</dt><dd data-page-node-id="tve7cwvIdHPpCJOYoJ7u8s">哨兵（Sentinel）=监工，主库挂了自动换备库；集群（Cluster）=数据分片存到多台机器。都是 Redis 高可用方案（雪崩的终极解法之一）。</dd>
   <dt>临界翻倍</dt><dd>固定窗口计数的致命缺陷：第 1 个窗口末尾放 N 个 + 第 2 个窗口开头计数清零又放 N 个 = 边界处瞬间 2N，阈值形同虚设。令牌桶没这问题，因为令牌随时间连续补，没有"清零"断点。</dd>
-  <dt>漏桶误伤</dt><dd>漏桶的桶里装的是<b>请求本身</b>（排队等处理），令牌桶的桶里装的是<b>令牌</b>（许可证）。所以漏桶积压时，正常的好请求也得排队、桶满还会被丢弃 —— 这就是"误伤"。一句话：漏桶囤等待，令牌桶囤资格。</dd>
+  <dt>漏桶误伤</dt><dd>漏桶的桶里装的是<b>请求本身</b>（排队等处理），令牌桶的桶里装的是<b>令牌</b>（许可证）。所以漏桶积压时，正常的好请求也得排队、桶满还会被丢弃 —— 这就是"误伤"。一句话：漏桶囤等待，令牌桶囤资格。<br><b>注意漏桶有两种模型</b>：①流量整形＝桶里是真请求、匀速处理（此时线程一直在忙）；②限流计数器＝桶里是"水量/已用额度"，漏掉的是额度、请求立即执行或被拒。<b>"误伤"更准确的说法：漏桶空闲期的处理能力攒不下来</b>——闲 10 分钟白白漏掉、忙时无法兑现突发；令牌桶空闲期攒满令牌，忙时可一次支取。</dd>
   <dt>CAS / Atomic</dt><dd>CAS = Compare And Swap（比较并交换），CPU 指令级：看值还是我上次见到的那个吗？是才改。AtomicInteger 只能保护<b>一个变量的单步</b>读改写，管不了"多步 + 多变量"的复合逻辑。</dd>
   <dt>synchronized vs SETNX</dt><dd>对外效果都等价"原子一步"，机制不同：SETNX 靠 Redis 单线程执行命令天然一步（<b>跨进程</b>，多机都认）；synchronized 靠互斥锁让其他线程进不来（<b>只在本 JVM 内</b>）。额外保证可见性：解锁时刷回主内存。</dd>
   <dt>JDK 动态代理 / CGLIB</dt><dd>JDK 代理：生成实现<b>同一接口</b>的类（必须有接口），比喻"同门师弟"；CGLIB：生成目标类的<b>子类</b>重写方法（不需要接口，但 final 类/方法不行），比喻"儿子"。<b>Spring Boot 2.x 起默认全部走 CGLIB</b>。</dd>

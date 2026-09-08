@@ -35,8 +35,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class AccessLogAspect {
 
+    /** 只打一次：把"代理类"和"真身类"的名字暴露出来，用来验证 Spring 到底用了哪种代理。 */
+    private static final java.util.concurrent.atomic.AtomicBoolean FIRST = new java.util.concurrent.atomic.AtomicBoolean(true);
+
     @Around("execution(* com.bupt.aidigest.web..*(..))")
     public Object logAround(ProceedingJoinPoint pjp) throws Throwable {
+        if (FIRST.compareAndSet(true, false)) {
+            log.info("[aop] 代理类 = {}", pjp.getThis().getClass().getName());
+            log.info("[aop] 真身类 = {}", pjp.getTarget().getClass().getName());
+        }
         long start = System.currentTimeMillis();
         String method = pjp.getSignature().toShortString();
         try {
