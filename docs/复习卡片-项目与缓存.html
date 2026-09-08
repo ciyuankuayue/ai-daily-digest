@@ -170,6 +170,35 @@
   <defs><marker id="a3" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#ff5555"/></marker></defs>
 </svg>
 
+<!-- ═══════════ 图 5 限流 ═══════════ -->
+<h2>图 5｜限流三方案：为什么选令牌桶（M4-a）</h2>
+<svg viewBox="0 0 680 320" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Microsoft YaHei,sans-serif">
+  <rect width="680" height="320" fill="#1e1e2e"/>
+  <text x="340" y="26" text-anchor="middle" fill="#9a9ab0" font-size="11">比喻：景区闸机 + 发号窗口 —— 每个请求必须手里有一张令牌才能过闸，过不去直接劝退（429）</text>
+
+  <rect x="25" y="40" width="630" height="84" rx="10" fill="#262638" stroke="#50fa7b"/>
+  <text x="45" y="64" fill="#50fa7b" font-size="14" font-weight="bold">① 令牌桶（本项目选它）</text>
+  <text x="240" y="64" fill="#9a9ab0" font-size="11">按速度补令牌，桶能囤 → 允许突发</text>
+  <circle cx="75" cy="96" r="11" fill="#2d4a2d" stroke="#50fa7b"/>
+  <circle cx="105" cy="96" r="11" fill="#2d4a2d" stroke="#50fa7b"/>
+  <circle cx="135" cy="96" r="11" fill="#2d4a2d" stroke="#50fa7b"/>
+  <text x="165" y="90" fill="#e6e6e6" font-size="11">桶容量 3 = 一次最多放行 3 个（突发容忍度）</text>
+  <text x="165" y="108" fill="#6a6a85" font-size="10">补令牌按「时间差 × 速度」算，无后台定时器；满了溢出丢弃</text>
+
+  <rect x="25" y="134" width="630" height="62" rx="10" fill="#262638" stroke="#ffb86c"/>
+  <text x="45" y="158" fill="#ffb86c" font-size="14" font-weight="bold">② 漏桶</text>
+  <text x="120" y="158" fill="#9a9ab0" font-size="11">请求进水桶，桶底匀速漏水处理</text>
+  <text x="45" y="183" fill="#e6e6e6" font-size="11">绝对匀速 → 突发全被削平，好流量也被一起误伤</text>
+
+  <rect x="25" y="206" width="630" height="62" rx="10" fill="#262638" stroke="#ff5555"/>
+  <text x="45" y="230" fill="#ff5555" font-size="14" font-weight="bold">③ 固定窗口计数</text>
+  <text x="205" y="230" fill="#9a9ab0" font-size="11">每秒计数，超过 N 就拒</text>
+  <text x="45" y="255" fill="#e6e6e6" font-size="11">临界翻倍：第 1 秒末尾 N 个 + 第 2 秒开头 N 个 = 瞬间 2N</text>
+
+  <rect x="25" y="278" width="630" height="34" rx="6" fill="#3a3a58"/>
+  <text x="340" y="292" text-anchor="middle" fill="#50fa7b" font-size="11">实测：连打5次 → 200 200 200 429 429｜等 6 秒 → 200（攒到1.2个）｜紧接着 → 429（剩0.2个）</text>
+</svg>
+
 <!-- ═══════════ 术语表 ═══════════ -->
 <h2>术语表</h2>
 <dl class="term">
@@ -193,6 +222,8 @@
 <div class="script">项目里抓取是 IO 密集型的，大部分时间在等网络回包，所以我配了 4 核心、峰值 8、有界队列 200、CallerRuns 拒绝策略的线程池。为什么不用 Executors？newFixedThreadPool 默认无界队列，任务无限堆积会 OOM；newCachedThreadPool 最大线程数设成 Integer.MAX_VALUE，等于可以无限建线程，一样 OOM。为什么选 CallerRuns？真满的时候让提交线程自己执行，不丢任务还形成背压。线程名我也自定义成 fetcher-1、fetcher-2，出问题看 dump 一眼能认出。</div>
 <h3>格式差异（坑 7）60 秒话术</h3>
 <div class="script">我做到第三个源的时候，加一个源只要在配置里加一个 Bean，上层代码完全不用改——因为所有源都收敛成统一的 SourceArticle。但加 InfoQ 时抓到 0 条，查下来是 RSS 2.0 和 Atom 格式不一样：条目标签一个叫 item 一个叫 entry，链接一个在 href 属性里、一个是元素文本，时间格式也不同。这三处差异我全在 fetcher 内部消化了，上层一行没动。</div>
+<h3>限流 + 降级 60 秒话术</h3>
+<div class="script">手动触发抓取的接口容易被连点，每次都真的去打外部源站，不限流会被对方拉黑，接了 LLM 之后还会瞬间烧完额度。所以我手写了令牌桶放在 Controller 最外层：桶容量 3、每秒补 0.2 个，拿不到令牌直接返回 429，一次源站都不碰。实测连打 5 次，前 3 次 200、后 2 次 429；等 6 秒再打又通一次——因为补令牌是按时间差算的，不是定时器。三步「补充+判断+扣减」我用 synchronized 锁成一步，跟 Redis 那边 SETNX 的原子性是同一类问题。降级做的是源站全挂时读永不过期的备份 key 返回旧数据，标记 degraded，失败结果坚决不写缓存。</div>
 <h3>Git 话术</h3>
 <div class="script">项目放 GitHub，我每完成一个模块提交一次，message 写清楚这批干了什么。上次 lombok 静默失效那种问题，就是靠回看最近一次改动定位的——版本管理不是摆设，是我排查问题的第一工具。</div>
 
@@ -202,6 +233,8 @@
 GET 和 SET 是两条命令，中间有时间间隙。线程 A GET→null，此刻 A 还没来得及 SET；线程 B 也 GET→null——两个都认为"第一次见"，都放行/都回源，判重失效。这叫<b>竞态条件（race condition）</b>。SETNX 是一条命令，Redis 命令处理单线程，原子完成"检查+占位"，没有间隙可钻。</div>
 <div class="qa"><b>Q2 击穿和雪崩的区别？</b><br>击穿 = 一个热点 key 过期，并发对该 key 的访问全部回源；雪崩 = 一批 key 集体过期（或 Redis 挂掉）。击穿是一个，雪崩是一片。击穿用 SETNX 互斥锁，雪崩用 TTL 随机打散 + 哨兵/集群。✅ 已通过。</div>
 <div class="qa"><b>Q3 execute() 决策链四步？</b><br>核心线程未满→新建核心；队列未满→排队；队列满且线程未到 max→建临时线程；全满→拒绝策略。注意顺序是"核心→队列→临时"，不是"核心→临时→队列"。</div>
+<div class="qa"><b>Q4 令牌桶为什么能扛突发，漏桶不行？</b><br>令牌桶有个<b>能囤的桶</b>：闲置时令牌攒到 capacity，来一批流量可以一次取走多个 → 允许突发。漏桶是"进水匀速漏"，请求进来先排队、出水速度恒定，突发全被削平成匀速。补充：固定窗口计数有<b>临界翻倍</b>问题（第 1 秒末尾 N 个 + 第 2 秒开头 N 个 = 瞬间 2N）。</div>
+<div class="qa"><b>Q5 补令牌是定时器每秒补一次吗？</b><br>不是。是<b>按时间差算</b>：请求进来时算 (now - lastRefill) × refillPerSec，一次性补上。好处：零后台线程、零定时器开销。实测证据：等 6 秒后第 6 次请求 200（0.2/秒 × 6s = 攒到 1.2 个），紧接着第 7 次 429（只剩 0.2 个）—— 精确对上"攒够 1 个才能过闸"。</div>
 
 <p class="note">数据来源：ai-daily-digest 项目 2026-09-07/08 实测（三源 43 条、new 43→0、latest 0.32s→0.054s、TTL 2003s）。代码：DedupService / LatestCacheService / DigestService / RssFetcher。</p>
 
