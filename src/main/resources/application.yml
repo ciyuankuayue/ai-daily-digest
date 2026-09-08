@@ -18,6 +18,15 @@ spring:
   #   url: jdbc:mysql://localhost:3306/ai_digest
   #   username: root
   #   password:
+# M4-a：项目自定义配置（@Value 读取）
+digest:
+  # 降级演练开关：本地演示"源站全挂"时设为 true，生产永远 false
+  simulate-down: false
+  rate-limit:
+    # 桶容量：一次最多放行几个请求（突发容忍度）
+    capacity: 3
+    # 补令牌速度：每秒补几个（0.2 = 5 秒补 1 个）
+    refill-per-sec: 0.2
 server:
   port: 8080
 logging:

@@ -27,8 +27,9 @@
 - **M0** 初始化：Spring Boot + Maven + 模块划分（✅ 骨架跑通：`Started AiDailyDigestApplication in ~5s`，Tomcat 8080）
 - **M1** 数据模型与接口契约（类别一）：`SourceArticle` DTO、多源 `Fetcher` 适配接口（✅ 完成：`RssFetcher` 兼容 Atom + RSS 2.0，`FetcherConfig` 注册三源，**加新源 = 加一个 `@Bean`，上层零改动**）
 - **M2** 定时调度 + 并发抓取（类别二）：`@Scheduled` + `ThreadPoolExecutor` + `CompletableFuture` + 超时/异常隔离（✅ 完成：`/api/digest/run` 实测两源并发，总耗时 ~870ms < 串行 ~1.6s，线程 fetcher-1/fetcher-2）
-- **M3** 清洗与去重（类别四）：Redis 去重（MD5 / 布隆），拦截重复文章省 LLM 调用
-- **M4** LLM 集成与限流（类别六+四）：API 调用 + Prompt 模板 + 令牌桶限流 + 重试降级
+- **M3** 清洗与去重（类别四）：Redis SETNX 指纹去重 + latest 读缓存（✅ 完成：两连跑 new 43→0 / dup 0→43；latest 0.32s→0.054s，TTL 2003s=30min+随机）
+- **M4-a** 限流 + 降级（类别四/系统设计）：手写令牌桶 `TokenBucketLimiter` + 降级到旧数据（✅ 完成：/run 连打 5 次 = 200/200/200/**429/429**；`--digest.simulate-down=true` 下 /latest 返回 `degraded=true` 且仍有 3 源旧数据）
+- **M4-b** LLM 集成（类别六）：API 调用 + Prompt 模板（⏳ 需 API Key，未开始）
 - **M5** 持久化（类别四）：MySQL 存日报 + 历史检索（RAG 雏形）
 - **M6** 推送（类别二/三）：邮件 + Web（SSE 流式输出 LLM 结果）
 - **M7** 可观测与部署（类别五）：日志 / Metrics / 健康检查 / Docker

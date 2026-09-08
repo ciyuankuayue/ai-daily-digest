@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>ai-daily-digest 复习卡片 · M1/M3/缓存三兄弟</title>
+<style>
+  body { background:#1e1e2e; color:#e6e6e6; font-family:"Segoe UI","Microsoft YaHei",sans-serif; max-width:860px; margin:0 auto; padding:24px; line-height:1.6; }
+  h1 { font-size:22px; border-bottom:2px solid #444; padding-bottom:8px; }
+  h2 { font-size:17px; color:#8be9fd; margin-top:36px; }
+  h3 { font-size:14px; color:#ffb86c; }
+  table { border-collapse:collapse; width:100%; margin:10px 0; font-size:13px; }
+  th,td { border:1px solid #444; padding:6px 10px; text-align:left; }
+  th { background:#2d2d44; color:#8be9fd; }
+  .term dt { color:#ff79c6; font-weight:bold; margin-top:10px; }
+  .term dd { margin:2px 0 0 0; }
+  .script { background:#262638; border-left:4px solid #50fa7b; padding:12px 16px; border-radius:6px; font-size:13px; white-space:pre-wrap; }
+  .qa { background:#262638; border-left:4px solid #ffb86c; padding:10px 16px; border-radius:6px; font-size:13px; margin:8px 0; }
+  code { background:#2d2d44; padding:1px 5px; border-radius:4px; font-size:12px; color:#8be9fd; }
+  .note { color:#9a9ab0; font-size:12px; }
+  svg { max-width:100%; height:auto; display:block; margin:10px 0; }
+</style>
+</head>
+<body>
+
+<h1>ai-daily-digest 复习卡片（2026-09-08 定稿）</h1>
+<p class="note">复习入口：浏览器打开本文件即可。配图 + 术语表 + 面试话术 + 自测题，全部来自项目实测。</p>
+
+<!-- ═══════════ M1 ═══════════ -->
+<h2>图 1｜M1 痛点：没有统一模型，2 源 × 3 下游 = 6 条适配线</h2>
+<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Microsoft YaHei,sans-serif">
+  <rect width="680" height="300" fill="#1e1e2e"/>
+  <rect x="30" y="30" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="105" y="53" text-anchor="middle" fill="#e6e6e6" font-size="12">阮一峰 (Atom)</text>
+  <rect x="30" y="86" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="105" y="109" text-anchor="middle" fill="#e6e6e6" font-size="12">博客园 (Atom)</text>
+  <rect x="30" y="142" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="105" y="165" text-anchor="middle" fill="#e6e6e6" font-size="12">InfoQ (RSS 2.0)</text>
+  <rect x="480" y="30" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="555" y="53" text-anchor="middle" fill="#e6e6e6" font-size="12">去重模块</text>
+  <rect x="480" y="86" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="555" y="109" text-anchor="middle" fill="#e6e6e6" font-size="12">LLM 摘要</text>
+  <rect x="480" y="142" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="555" y="165" text-anchor="middle" fill="#e6e6e6" font-size="12">推送模块</text>
+  <g stroke="#ff5555" stroke-width="1.4" opacity="0.85">
+    <line x1="180" y1="48" x2="480" y2="48"/><line x1="180" y1="48" x2="480" y2="104"/><line x1="180" y1="48" x2="480" y2="160"/>
+    <line x1="180" y1="104" x2="480" y2="48"/><line x1="180" y1="104" x2="480" y2="104"/><line x1="180" y1="104" x2="480" y2="160"/>
+    <line x1="180" y1="160" x2="480" y2="48"/><line x1="180" y1="160" x2="480" y2="104"/><line x1="180" y1="160" x2="480" y2="160"/>
+  </g>
+  <text x="340" y="230" text-anchor="middle" fill="#ff5555" font-size="13" font-weight="bold">每条线 = 一份"认识你格式"的代码，加 1 个源要改 3 个下游</text>
+  <text x="340" y="252" text-anchor="middle" fill="#9a9ab0" font-size="11">N 个源 × M 个下游 = N×M 条线，复杂度爆炸</text>
+  <text x="340" y="278" text-anchor="middle" fill="#6a6a85" font-size="10">比喻：每家店都用自家的插座标准，你的手机要配 N×M 个转接头</text>
+</svg>
+
+<h2>图 2｜M1 解法：中间插一层统一模型，复杂度 N×M → N+M</h2>
+<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Microsoft YaHei,sans-serif">
+  <rect width="680" height="300" fill="#1e1e2e"/>
+  <rect x="30" y="30" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="105" y="53" text-anchor="middle" fill="#e6e6e6" font-size="12">阮一峰 (Atom)</text>
+  <rect x="30" y="86" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="105" y="109" text-anchor="middle" fill="#e6e6e6" font-size="12">博客园 (Atom)</text>
+  <rect x="30" y="142" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="105" y="165" text-anchor="middle" fill="#e6e6e6" font-size="12">InfoQ (RSS 2.0)</text>
+  <rect x="240" y="58" width="200" height="80" rx="10" fill="#26332e" stroke="#50fa7b" stroke-width="2"/>
+  <text x="340" y="86" text-anchor="middle" fill="#50fa7b" font-size="14" font-weight="bold">统一数据模型</text>
+  <text x="340" y="106" text-anchor="middle" fill="#e6e6e6" font-size="12">SourceArticle（USB-C 标准）</text>
+  <text x="340" y="124" text-anchor="middle" fill="#9a9ab0" font-size="10">差异在 fetcher 层一次消化</text>
+  <rect x="500" y="30" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="575" y="53" text-anchor="middle" fill="#e6e6e6" font-size="12">去重模块</text>
+  <rect x="500" y="86" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="575" y="109" text-anchor="middle" fill="#e6e6e6" font-size="12">LLM 摘要</text>
+  <rect x="500" y="142" width="150" height="36" rx="8" fill="#2d2d44" stroke="#7a7a9a"/>
+  <text x="575" y="165" text-anchor="middle" fill="#e6e6e6" font-size="12">推送模块</text>
+  <g stroke="#50fa7b" stroke-width="1.6">
+    <line x1="180" y1="48" x2="240" y2="82"/><line x1="180" y1="104" x2="240" y2="98"/><line x1="180" y1="160" x2="240" y2="114"/>
+    <line x1="440" y1="82" x2="500" y2="48"/><line x1="440" y1="98" x2="500" y2="104"/><line x1="440" y1="114" x2="500" y2="160"/>
+  </g>
+  <text x="340" y="230" text-anchor="middle" fill="#50fa7b" font-size="13" font-weight="bold">3+3=6 条线但结构化：加 1 个源只加 1 条线，下游零改动</text>
+  <text x="340" y="252" text-anchor="middle" fill="#9a9ab0" font-size="11">契约 = Fetcher 接口（出口统一交 SourceArticle）；实现 = RssFetcher（怎么翻译随便你）</text>
+  <text x="340" y="278" text-anchor="middle" fill="#6a6a85" font-size="10">术语：DTO=数据搬运箱｜解耦=下游不认识具体源｜开放封闭原则=对扩展开放对修改封闭</text>
+</svg>
+
+<!-- ═══════════ M3 全景 ═══════════ -->
+<h2>图 3｜M3 全景：Redis 在项目里的两个位置</h2>
+<svg viewBox="0 0 680 400" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Microsoft YaHei,sans-serif">
+  <rect width="680" height="400" fill="#1e1e2e"/>
+  <rect x="25" y="30" width="200" height="120" rx="10" fill="#262638" stroke="#5a5a7a"/>
+  <text x="125" y="52" text-anchor="middle" fill="#8be9fd" font-size="12" font-weight="bold">① 抓取（M1+M2）</text>
+  <rect x="45" y="62" width="160" height="24" rx="6" fill="#2d2d44"/>
+  <text x="125" y="78" text-anchor="middle" fill="#e6e6e6" font-size="10">三源并发抓取（fetcher-N 线程）</text>
+  <rect x="45" y="94" width="160" height="24" rx="6" fill="#2d2d44"/>
+  <text x="125" y="110" text-anchor="middle" fill="#e6e6e6" font-size="10">每条算指纹 → SourceArticle</text>
+  <text x="125" y="138" text-anchor="middle" fill="#9a9ab0" font-size="10">写路径 /run：抓源 → 去重 → 放行</text>
+
+  <line x1="225" y1="90" x2="300" y2="90" stroke="#8be9fd" stroke-width="2" marker-end="url(#ar)"/>
+  <rect x="305" y="30" width="330" height="120" rx="10" fill="#262638" stroke="#ff79c6"/>
+  <text x="470" y="52" text-anchor="middle" fill="#ff79c6" font-size="12" font-weight="bold">② Redis 去重闸门（写路径）</text>
+  <rect x="325" y="62" width="130" height="28" rx="6" fill="#2d2d44" stroke="#ff79c6"/>
+  <text x="390" y="80" text-anchor="middle" fill="#e6e6e6" font-size="10">SETNX dedup:article:{指纹}</text>
+  <rect x="470" y="62" width="150" height="28" rx="6" fill="#2d2d44" stroke="#ff79c6"/>
+  <text x="545" y="80" text-anchor="middle" fill="#e6e6e6" font-size="10">没抢到 → 见过，丢弃</text>
+  <rect x="325" y="100" width="295" height="24" rx="6" fill="#3a3a58"/>
+  <text x="470" y="116" text-anchor="middle" fill="#50fa7b" font-size="10">抢到 → 新文章放行（TTL 3 天，防内存涨爆）</text>
+  <text x="470" y="140" text-anchor="middle" fill="#9a9ab0" font-size="10">实测：两连跑 new 43→0，dup 0→43</text>
+
+  <rect x="25" y="170" width="610" height="110" rx="10" fill="#262638" stroke="#ffb86c"/>
+  <text x="330" y="192" text-anchor="middle" fill="#ffb86c" font-size="12" font-weight="bold">③ Redis 缓存（读路径 /api/digest/latest）—— 缓存三兄弟挂这里</text>
+  <rect x="45" y="205" width="280" height="26" rx="6" fill="#2d2d44" stroke="#ffb86c"/>
+  <text x="185" y="222" text-anchor="middle" fill="#e6e6e6" font-size="10">① 先查缓存 digest:latest:result（key 固定）</text>
+  <rect x="355" y="205" width="265" height="26" rx="6" fill="#2d2d44" stroke="#ffb86c"/>
+  <text x="487" y="222" text-anchor="middle" fill="#e6e6e6" font-size="10">② 未命中 → SETNX 互斥 → 只放 1 个回源重建（防击穿）</text>
+  <rect x="45" y="240" width="280" height="26" rx="6" fill="#2d2d44" stroke="#ffb86c"/>
+  <text x="185" y="257" text-anchor="middle" fill="#e6e6e6" font-size="10">③ 等锁重试 ×3（每 300ms 读一次缓存）</text>
+  <rect x="355" y="240" width="265" height="26" rx="6" fill="#2d2d44" stroke="#ffb86c"/>
+  <text x="487" y="257" text-anchor="middle" fill="#e6e6e6" font-size="10">④ 兜底自建 + TTL 30min+随机（防雪崩）</text>
+
+  <rect x="470" y="300" width="150" height="86" rx="12" fill="#262638" stroke="#e6e6e6"/>
+  <ellipse cx="545" cy="318" rx="52" ry="9" fill="#2d2d44" stroke="#e6e6e6"/>
+  <rect x="493" y="318" width="104" height="52" fill="#2d2d44"/>
+  <ellipse cx="545" cy="370" rx="52" ry="9" fill="#2d2d44" stroke="#e6e6e6"/>
+  <text x="545" y="350" text-anchor="middle" fill="#e6e6e6" font-size="12">Redis 7（Docker）</text>
+  <text x="270" y="330" fill="#9a9ab0" font-size="10">去重：43 个 dedup:* 指纹 key</text>
+  <text x="270" y="350" fill="#9a9ab0" font-size="10">缓存：1 个 digest:latest:result</text>
+  <text x="270" y="372" fill="#6a6a85" font-size="10">实测：latest 0.32s(重建) → 0.054s(命中)</text>
+  <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#8be9fd"/></marker></defs>
+</svg>
+
+<!-- ═══════════ 三兄弟 ═══════════ -->
+<h2>图 4｜缓存三兄弟：问题怎么发生 → 怎么挡</h2>
+<svg viewBox="0 0 680 620" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Microsoft YaHei,sans-serif">
+  <rect width="680" height="620" fill="#1e1e2e"/>
+  <text x="340" y="30" text-anchor="middle" fill="#9a9ab0" font-size="11">共同点：缓存没挡住，请求洪峰全打到源站 —— 区别只在"为什么没挡住"</text>
+  <rect x="25" y="48" width="630" height="165" rx="10" fill="#262638" stroke="#ff5555"/>
+  <text x="45" y="73" fill="#ff5555" font-size="14" font-weight="bold">① 穿透 penetration</text>
+  <text x="190" y="73" fill="#9a9ab0" font-size="11">查的数据「从来不存在」</text>
+  <rect x="45" y="86" width="120" height="30" rx="6" fill="#2d2d44"/><text x="105" y="106" text-anchor="middle" fill="#e6e6e6" font-size="11">恶意请求 id=-1</text>
+  <line x1="165" y1="101" x2="255" y2="101" stroke="#ff5555" stroke-width="2" marker-end="url(#a3)"/>
+  <rect x="260" y="86" width="130" height="30" rx="6" fill="#2d2d44" stroke="#ff5555"/><text x="325" y="106" text-anchor="middle" fill="#ff5555" font-size="11">缓存：永远没有 ✗</text>
+  <line x1="390" y1="101" x2="480" y2="101" stroke="#ff5555" stroke-width="2" marker-end="url(#a3)"/>
+  <rect x="485" y="86" width="150" height="30" rx="6" fill="#3a2030" stroke="#ff5555"/><text x="560" y="106" text-anchor="middle" fill="#ff9a9a" font-size="11">源站每次都挨打</text>
+  <rect x="45" y="128" width="590" height="30" rx="6" fill="#3a3a58"/><text x="340" y="148" text-anchor="middle" fill="#50fa7b" font-size="11">挡法：缓存空值（短 TTL）｜布隆过滤器：说没有就一定没有</text>
+  <text x="45" y="183" fill="#9a9ab0" font-size="10">比喻：店员被问根本没有的商品每次都打电话问工厂 → 把"没有"贴在货架上｜本项目 key 固定无此风险</text>
+  <text x="45" y="200" fill="#6a6a85" font-size="10">将来加「按 id 查文章」才需要防</text>
+
+  <rect x="25" y="225" width="630" height="165" rx="10" fill="#262638" stroke="#ffb86c"/>
+  <text x="45" y="250" fill="#ffb86c" font-size="14" font-weight="bold">② 击穿 breakdown</text>
+  <text x="200" y="250" fill="#9a9ab0" font-size="11">一个「热点 key」过期的一瞬间</text>
+  <rect x="45" y="263" width="120" height="30" rx="6" fill="#2d2d44"/><text x="105" y="283" text-anchor="middle" fill="#e6e6e6" font-size="11">100 人读 latest</text>
+  <line x1="165" y1="278" x2="255" y2="278" stroke="#ffb86c" stroke-width="2" marker-end="url(#a3)"/>
+  <rect x="260" y="263" width="130" height="30" rx="6" fill="#2d2d44" stroke="#ffb86c"/><text x="325" y="283" text-anchor="middle" fill="#ffb86c" font-size="11">刚好过期瞬间 ✗</text>
+  <line x1="390" y1="278" x2="480" y2="278" stroke="#ffb86c" stroke-width="2" marker-end="url(#a3)"/>
+  <rect x="485" y="263" width="150" height="30" rx="6" fill="#3a2f20" stroke="#ffb86c"/><text x="560" y="283" text-anchor="middle" fill="#ffd39a" font-size="11">100 人同时回源</text>
+  <rect x="45" y="305" width="590" height="30" rx="6" fill="#3a3a58"/><text x="340" y="325" text-anchor="middle" fill="#50fa7b" font-size="11">挡法：SETNX 互斥锁 —— 只放 1 个请求回源重建（LatestCacheService 第②步）</text>
+  <text x="45" y="360" fill="#9a9ab0" font-size="10">比喻：爆款补货瞬间 100 顾客全冲向工厂 → 让 1 个人去补货其他人在店里等</text>
+  <text x="45" y="377" fill="#6a6a85" font-size="10">本项目实测代码：setIfAbsent(LOCK_KEY, "1", 15s) + finally 释放</text>
+
+  <rect x="25" y="402" width="630" height="165" rx="10" fill="#262638" stroke="#bd93f9"/>
+  <text x="45" y="427" fill="#bd93f9" font-size="14" font-weight="bold">③ 雪崩 avalanche</text>
+  <text x="185" y="427" fill="#9a9ab0" font-size="11">「大量 key」同时过期 / Redis 整个挂掉</text>
+  <rect x="45" y="440" width="120" height="30" rx="6" fill="#2d2d44"/><text x="105" y="460" text-anchor="middle" fill="#e6e6e6" font-size="11">海量请求涌入</text>
+  <line x1="165" y1="455" x2="255" y2="455" stroke="#bd93f9" stroke-width="2" marker-end="url(#a3)"/>
+  <rect x="260" y="440" width="130" height="30" rx="6" fill="#2d2d44" stroke="#bd93f9"/><text x="325" y="460" text-anchor="middle" fill="#bd93f9" font-size="11">整批 key 同时过期 ✗</text>
+  <line x1="390" y1="455" x2="480" y2="455" stroke="#bd93f9" stroke-width="2" marker-end="url(#a3)"/>
+  <rect x="485" y="440" width="150" height="30" rx="6" fill="#33273f" stroke="#bd93f9"/><text x="560" y="460" text-anchor="middle" fill="#d7bdf9" font-size="11">源站被洪峰冲垮</text>
+  <rect x="45" y="482" width="590" height="30" rx="6" fill="#3a3a58"/><text x="340" y="502" text-anchor="middle" fill="#50fa7b" font-size="11">挡法：TTL 加随机打散｜限流降级｜Redis 高可用（哨兵/集群）</text>
+  <text x="45" y="537" fill="#9a9ab0" font-size="10">比喻：整排货架同一时刻清空 → 补货时间各错开｜本项目 TTL=30min+随机 0~5min（实测 2003s）</text>
+  <text x="45" y="554" fill="#6a6a85" font-size="10">哨兵 Sentinel=自动换备胎的监工；集群 Cluster=数据分片存多台</text>
+
+  <rect x="25" y="580" width="630" height="28" rx="6" fill="#34344f"/>
+  <text x="340" y="599" text-anchor="middle" fill="#e6e6e6" font-size="11">记忆钩子：穿透=查无此物｜击穿=一个热点断了｜雪崩=一片全断了 —— 范围从小到大</text>
+  <defs><marker id="a3" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#ff5555"/></marker></defs>
+</svg>
+
+<!-- ═══════════ 术语表 ═══════════ -->
+<h2>术语表</h2>
+<dl class="term">
+  <dt>指纹 key</dt><dd>文章的唯一小标签 = <code>hash(sourceId + "|" + url)</code>。key = <code>dedup:article:{指纹}</code>，每篇文章一个格子，第一次放得进去=新，放不进去=见过。</dd>
+  <dt>key 固定</dt><dd>latest 接口所有人读同一份数据 → 全世界只查 <code>digest:latest:result</code> 这一个格子。格子固定=攻击者没法瞎编 key=无穿透风险。</dd>
+  <dt>HIT / MISS</dt><dd>命中 / 未命中。HIT=缓存里有，直接拿；MISS=缓存里没有。MISS→重建 = 没货时回源重新生成并写回缓存（rebuild）。</dd>
+  <dt>TTL</dt><dd>Time To Live，key 的保质期，到点自动删除。防内存涨爆；加随机值防集体过期。</dd>
+  <dt>SETNX</dt><dd>SET if Not eXists：key 不存在才写入并返回 true。Redis 命令单线程处理，一条命令原子完成，无并发间隙。</dd>
+  <dt>布隆过滤器</dt><dd>超省内存的"存在性名单"：只存指纹不存数据。说没有→一定没有；说有→可能有假。用来挡瞎编 key 的穿透攻击。</dd>
+  <dt>限流</dt><dd>给店装闸机：每秒只放 N 个请求进来，超出的排队/拒绝。保护源站（雪崩、营销洪峰的兜底）。项目 M4 给 LLM 调用上令牌桶。</dd>
+  <dt>降级</dt><dd>货不够时卖替代品：源站挂了返回旧缓存/默认值/友好提示，不给用户报错。一句话：限流=少接客，降级=接了客也给个便宜答案。</dd>
+  <dt>幂等</dt><dd>同一操作执行多次与一次效果相同。SETNX 去重天然幂等。</dd>
+  <dt>哨兵 / 集群</dt><dd>哨兵（Sentinel）=监工，主库挂了自动换备库；集群（Cluster）=数据分片存到多台机器。都是 Redis 高可用方案（雪崩的终极解法之一）。</dd>
+</dl>
+
+<!-- ═══════════ 话术 ═══════════ -->
+<h2>面试话术存档（背熟）</h2>
+<h3>缓存三兄弟 60 秒话术</h3>
+<div class="script">我们的抓取每 4 小时跑一次，RSS 源永远返回最近 N 条，不去重下游会重复处理。我用 Redis SETNX 做指纹去重，TTL 3 天，连跑两次第二次 43 条全被拦。另外给读接口做了缓存：先查缓存，未命中时用 SETNX 互斥锁只放一个请求回源重建——这是防缓存击穿；TTL 设 30 分钟加随机秒——防雪崩；穿透因为我们 key 固定不存在，但如果按 id 查就得缓存空值或上布隆过滤器。</div>
+<h3>线程池 60 秒话术</h3>
+<div class="script">项目里抓取是 IO 密集型的，大部分时间在等网络回包，所以我配了 4 核心、峰值 8、有界队列 200、CallerRuns 拒绝策略的线程池。为什么不用 Executors？newFixedThreadPool 默认无界队列，任务无限堆积会 OOM；newCachedThreadPool 最大线程数设成 Integer.MAX_VALUE，等于可以无限建线程，一样 OOM。为什么选 CallerRuns？真满的时候让提交线程自己执行，不丢任务还形成背压。线程名我也自定义成 fetcher-1、fetcher-2，出问题看 dump 一眼能认出。</div>
+<h3>格式差异（坑 7）60 秒话术</h3>
+<div class="script">我做到第三个源的时候，加一个源只要在配置里加一个 Bean，上层代码完全不用改——因为所有源都收敛成统一的 SourceArticle。但加 InfoQ 时抓到 0 条，查下来是 RSS 2.0 和 Atom 格式不一样：条目标签一个叫 item 一个叫 entry，链接一个在 href 属性里、一个是元素文本，时间格式也不同。这三处差异我全在 fetcher 内部消化了，上层一行没动。</div>
+<h3>Git 话术</h3>
+<div class="script">项目放 GitHub，我每完成一个模块提交一次，message 写清楚这批干了什么。上次 lombok 静默失效那种问题，就是靠回看最近一次改动定位的——版本管理不是摆设，是我排查问题的第一工具。</div>
+
+<!-- ═══════════ 自测题 ═══════════ -->
+<h2>自测题与标准答案（2026-09-08）</h2>
+<div class="qa"><b>Q1 SETNX 为什么不能换成"先 GET 再 SET"？</b><br>
+GET 和 SET 是两条命令，中间有时间间隙。线程 A GET→null，此刻 A 还没来得及 SET；线程 B 也 GET→null——两个都认为"第一次见"，都放行/都回源，判重失效。这叫<b>竞态条件（race condition）</b>。SETNX 是一条命令，Redis 命令处理单线程，原子完成"检查+占位"，没有间隙可钻。</div>
+<div class="qa"><b>Q2 击穿和雪崩的区别？</b><br>击穿 = 一个热点 key 过期，并发对该 key 的访问全部回源；雪崩 = 一批 key 集体过期（或 Redis 挂掉）。击穿是一个，雪崩是一片。击穿用 SETNX 互斥锁，雪崩用 TTL 随机打散 + 哨兵/集群。✅ 已通过。</div>
+<div class="qa"><b>Q3 execute() 决策链四步？</b><br>核心线程未满→新建核心；队列未满→排队；队列满且线程未到 max→建临时线程；全满→拒绝策略。注意顺序是"核心→队列→临时"，不是"核心→临时→队列"。</div>
+
+<p class="note">数据来源：ai-daily-digest 项目 2026-09-07/08 实测（三源 43 条、new 43→0、latest 0.32s→0.054s、TTL 2003s）。代码：DedupService / LatestCacheService / DigestService / RssFetcher。</p>
+
+</body>
+</html>
