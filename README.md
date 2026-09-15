@@ -41,7 +41,7 @@ D:\apache-maven-3.9.10-bin\apache-maven-3.9.10\bin\mvn.cmd spring-boot:run
 curl http://localhost:8080/api/digest/run
 ```
 
-**2026-09-07 实测输出**（真实数据，非 mock）：
+**实测输出**（真实数据，非 mock）：
 
 | 源 | 格式 | 条数 | 耗时 | 样例 |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ curl http://localhost:8080/api/digest/run
 > 注意：InfoQ 是 RSS 2.0，与 Atom 有 3 处格式差异（entry/item、link 属性 vs 文本、时间格式），
 > 已在 `RssFetcher` 内部全部兼容 —— **上层代码零改动**。
 
-## Redis 去重 + 缓存（2026-09-08 实测）
+## Redis 去重 + 缓存
 
 **环境**：Docker Desktop + `redis:7` 容器（`docker run -d -p 6379:6379 --name redis7 redis:7`；容器已存在时报 name 冲突，`docker start redis7` 即可）。
 
