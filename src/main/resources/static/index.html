@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 日报 · ai-daily-digest</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --card: #1c1f26;
+    --card-hover: #23272f;
+    --border: #2b3038;
+    --text: #e6e8ec;
+    --text-dim: #9aa1ad;
+    --text-faint: #6b7280;
+    --accent: #5b9cf8;
+    --warn: #e0a33e;
+    --danger: #e2564d;
+    --ok: #4caf82;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0 20px 80px;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  header { padding: 32px 0 20px; border-bottom: 1px solid var(--border); }
+  h1 { margin: 0 0 6px; font-size: 22px; font-weight: 600; letter-spacing: .5px; }
+  .sub { color: var(--text-dim); font-size: 13px; }
+  .sub b { color: var(--text); font-weight: 600; }
+  .banner {
+    margin: 16px 0 0; padding: 10px 14px; border-radius: 8px; font-size: 13px;
+    background: rgba(226,163,62,.12); border: 1px solid rgba(226,163,62,.35); color: var(--warn);
+  }
+  .banner.err { background: rgba(226,86,77,.12); border-color: rgba(226,86,77,.35); color: var(--danger); }
+  .archive { padding: 14px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 4px 11px; border-radius: 14px; font-size: 12px; cursor: pointer;
+    background: var(--card); border: 1px solid var(--border); color: var(--text-dim);
+  }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+  .chip.on { background: rgba(91,156,248,.16); border-color: var(--accent); color: var(--accent); }
+  .toolbar { padding: 18px 0 4px; display: flex; gap: 10px; align-items: center; }
+  button {
+    padding: 6px 14px; border-radius: 7px; cursor: pointer; font-size: 13px;
+    background: var(--card); border: 1px solid var(--border); color: var(--text-dim);
+  }
+  button:hover { color: var(--text); border-color: var(--accent); }
+  .item {
+    margin: 12px 0; padding: 16px 18px; border-radius: 10px;
+    background: var(--card); border: 1px solid var(--border);
+  }
+  .item:hover { background: var(--card-hover); }
+  .row1 { display: flex; align-items: baseline; gap: 10px; }
+  .no { color: var(--text-faint); font-size: 13px; min-width: 22px; }
+  .title { color: var(--text); text-decoration: none; font-size: 16px; font-weight: 500; flex: 1; }
+  .title:hover { color: var(--accent); }
+  .src {
+    font-size: 11px; padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+    background: rgba(91,156,248,.14); color: var(--accent);
+  }
+  .sum { margin: 8px 0 0 32px; color: var(--text-dim); font-size: 13.5px; }
+  .row2 { margin: 8px 0 0 32px; display: flex; gap: 12px; align-items: center; font-size: 12px; }
+  .when { color: var(--text-faint); }
+  .when.fresh { color: var(--ok); }
+  .when.old { color: var(--warn); }
+  .tag-ai {
+    font-size: 11px; padding: 1px 6px; border-radius: 4px;
+    background: rgba(224,163,62,.14); color: var(--warn);
+  }
+  /* G39：多源共振。用"暖"色而不是"警示"色 —— 这是加分项，不是问题提醒 */
+  .tag-hot {
+    font-size: 11px; padding: 1px 6px; border-radius: 4px;
+    background: rgba(63,185,138,.14); color: var(--ok);
+  }
+  /* G30：日期分组头。视觉上弱于条目、强于空白 —— 划分层级但不抢内容 */
+  .group {
+    display: flex; gap: 10px; align-items: baseline;
+    margin: 22px 0 10px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .group:first-child { margin-top: 4px; }
+  .group-label { font-size: 13px; font-weight: 600; color: var(--text); }
+  .group-date { font-size: 12px; color: var(--text-dim); }
+  .group-count { font-size: 11px; color: var(--text-faint); margin-left: auto; }
+  .empty { padding: 60px 0; text-align: center; color: var(--text-faint); }
+  .foot { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--border);
+          color: var(--text-faint); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 日报</h1>
+    <div class="sub" id="sub">加载中…</div>
+    <div id="banner"></div>
+  </header>
+
+  <div class="archive" id="archive"></div>
+
+  <div class="toolbar">
+    <button id="btn-copy">复制为笔记</button>
+    <button id="btn-gen">重新生成</button>
+    <span class="sub" id="tip"></span>
+  </div>
+
+  <main id="list"></main>
+
+  <div class="foot">每条都附原文链接 —— 摘要只是索引，点进去才是核实。</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const today = () => new Date().toISOString().slice(0, 10);
+let cur = today();
+let current = null;
+
+/** 只放行 http/https，挡掉 javascript: 之类的伪协议 —— 内容来自外部源站，不可信。 */
+function safeUrl(u) {
+  try { const x = new URL(u, location.href); return (x.protocol === 'http:' || x.protocol === 'https:') ? x.href : null; }
+  catch { return null; }
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;   // 一律 textContent：绝不把外站内容交给 innerHTML
+  return e;
+}
+
+async function load(date) {
+  cur = date || today();
+  $('list').replaceChildren(el('div', 'empty', '加载中…'));
+  try {
+    const r = await fetch('/api/digest/daily?date=' + cur);
+    current = await r.json();
+    render();
+  } catch (e) {
+    $('list').replaceChildren(el('div', 'empty', '读取失败：' + e.message));
+  }
+}
+
+function render() {
+  const v = current || {};
+  const items = v.items || [];
+
+  $('sub').replaceChildren(
+    el('b', null, v.date || cur), ' · ',
+    document.createTextNode(items.length + ' 条'),
+    v.degraded ? document.createTextNode(' · 降级数据') : document.createTextNode('')
+  );
+
+  const ban = $('banner');
+  ban.replaceChildren();
+  if (v.degraded) ban.appendChild(el('div', 'banner', '本次为降级内容：生成失败，显示的是上一版。'));
+  else if (v.errorMsg) ban.appendChild(el('div', 'banner err', '生成失败：' + v.errorMsg));
+
+  if (!items.length) {
+    const msg = v.status === 'EMPTY' ? '今天没有新内容 —— 源站都还没更新。' : '今天还没有生成日报。';
+    $('list').replaceChildren(el('div', 'empty', msg));
+    return;
+  }
+
+  // G30：按发布日期分组。
+  // 为什么必须分组：时间窗是 72h（部分官方源 168h），一份日报里必然混着今天和好几天前的内容。
+  // 平铺列表里每条都带了"昨天""3 天前"，但读者扫视时抓的是顺序 ——
+  // 他会默认第一条最新、后面的都是今天。分组把"时间断层"变成一个视觉上的分隔，
+  // 让"从这里开始就不是今天的了"这件事一眼可见，不需要逐条读标签。
+  const groups = [];
+  items.forEach(it => {
+    const key = it.publishDate || '未知日期';
+    let g = groups.length ? groups[groups.length - 1] : null;
+    if (!g || g.key !== key) {
+      g = { key: key, label: it.relativeTime || '时间未知', items: [] };
+      groups.push(g);
+    }
+    g.items.push(it);
+  });
+
+  const frag = document.createDocumentFragment();
+  let n = 0;
+  groups.forEach(g => {
+    const head = el('div', 'group');
+    head.appendChild(el('span', 'group-label', g.label));
+    head.appendChild(el('span', 'group-date', g.key));
+    head.appendChild(el('span', 'group-count', g.items.length + ' 条'));
+    frag.appendChild(head);
+    g.items.forEach(it => frag.appendChild(renderItem(it, n++)));
+  });
+  $('list').replaceChildren(frag);
+}
+
+function renderItem(it, i) {
+  const box = el('div', 'item');
+
+  const r1 = el('div', 'row1');
+  r1.appendChild(el('span', 'no', String(i + 1) + '.'));
+  const href = safeUrl(it.url);
+  const t = el(href ? 'a' : 'span', 'title', it.title);
+  if (href) { t.href = href; t.target = '_blank'; t.rel = 'noopener noreferrer'; }
+  r1.appendChild(t);
+  r1.appendChild(el('span', 'src', it.sourceName || it.sourceId));
+  box.appendChild(r1);
+
+  const sum = it.aiSummary || it.sourceSummary;
+  if (sum) box.appendChild(el('div', 'sum', sum.length > 220 ? sum.slice(0, 220) + '…' : sum));
+
+  const r2 = el('div', 'row2');
+  const fresh = it.relativeTime === '今天' || it.relativeTime === '昨天';
+  const old = /天前/.test(it.relativeTime || '');
+  r2.appendChild(el('span', 'when' + (fresh ? ' fresh' : old ? ' old' : ''), it.relativeTime || '时间未知'));
+  if (it.publishDate) r2.appendChild(el('span', 'when', it.publishDate));
+  // G39：多源共振角标。同一条内容被多个独立源报道 = 更可能是真事（J5 的产物）。
+  // 只显示 ">1" 的情况：独家报道是常态，标出来没有信息量。
+  if (it.heatCount > 1) r2.appendChild(el('span', 'tag-hot', it.heatCount + ' 个源报道'));
+  // 「机器改写」标记：不能让读者把 LLM 的话当成原文摘录 —— 可核实是这套系统的护城河
+  if (it.aiSummary) r2.appendChild(el('span', 'tag-ai', '机器改写'));
+  box.appendChild(r2);
+
+  return box;
+}
+
+async function loadArchive() {
+  try {
+    const r = await fetch('/api/digest/dates?limit=14');
+    const dates = await r.json();
+    const frag = document.createDocumentFragment();
+    (dates.length ? dates : [today()]).forEach(d => {
+      const c = el('div', 'chip' + (d === cur ? ' on' : ''), d);
+      c.onclick = () => load(d);
+      frag.appendChild(c);
+    });
+    $('archive').replaceChildren(frag);
+  } catch (e) { /* 归档导航是锦上添花，挂了不影响主内容 */ }
+}
+
+$('btn-copy').onclick = async () => {
+  const v = current; if (!v || !v.items || !v.items.length) return;
+  const md = ['# AI 日报 ' + v.date, ''];
+  v.items.forEach((it, i) => {
+    md.push((i + 1) + '. [' + it.title + '](' + it.url + ') — ' + (it.sourceName || it.sourceId) + ' · ' + it.relativeTime);
+    const s = it.aiSummary || it.sourceSummary;
+    if (s) md.push('   ' + s);
+    md.push('');
+  });
+  try {
+    await navigator.clipboard.writeText(md.join('\n'));
+    $('tip').textContent = '已复制 ' + v.items.length + ' 条';
+  } catch { $('tip').textContent = '复制失败，请手动选择'; }
+  setTimeout(() => $('tip').textContent = '', 2500);
+};
+
+$('btn-gen').onclick = async () => {
+  $('tip').textContent = '生成中…';
+  try {
+    const r = await fetch('/api/digest/generate?date=' + cur, { method: 'POST' });
+    current = await r.json();
+    render(); loadArchive();
+    $('tip').textContent = '已生成';
+  } catch (e) { $('tip').textContent = '生成失败：' + e.message; }
+  setTimeout(() => $('tip').textContent = '', 2500);
+};
+
+load(today());
+loadArchive();
+</script>
+</body>
+</html>

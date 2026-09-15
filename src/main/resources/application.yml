@@ -1,32 +1,215 @@
 spring:
   application:
     name: ai-daily-digest
-  # M0-M2 阶段没有 MySQL/Redis，但 pom 里已经有 jpa + mysql 依赖。
-  # 不排除这两个自动配置，启动会直接报 "Failed to configure a DataSource"。
-  # M5 接数据库时，把下面三行删掉即可。
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
-      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+  # M5：MySQL 数据源（本机 MySQL 8.0.44，库 ai_digest）
+  datasource:
+    url: jdbc:mysql://localhost:3306/ai_digest?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    # G18：口令**只**从环境变量读，文件里不留任何明文（连默认值都不留）。
+    #
+    # 为什么连默认值都不能有：这份文件是要进 git 的（简历项目大概率要公开）。
+    # 写 `${MYSQL_PWD:真实密码}` 等于把密码提交进了仓库 —— 而且历史提交里也删不掉。
+    # 留空默认值的后果只是"没设环境变量时连不上库"，报错明确、立刻能定位，
+    # 比"密码悄悄进了 GitHub"安全得多。**宁可显式失败，不要静默泄露。**
+    #
+    # 启动方式：
+    #   Git Bash : MYSQL_PWD=你的密码 mvn spring-boot:run
+    #   PowerShell: $env:MYSQL_PWD='你的密码'; mvn spring-boot:run
+    password: ${MYSQL_PWD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10      # 连接池大小：默认 10 够用，别一上来就调大
+      connection-timeout: 3000   # 拿不到连接 3 秒就失败，别让请求无限等
+  jpa:
+    # ddl-auto=none：表结构由人工 SQL 管理，不让 Hibernate 自动改表（生产铁律）
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    open-in-view: false   # 关掉：避免在视图渲染期还持有数据库连接
   # M3：Redis（Docker 容器 redis7 已映射本机 6379）
   data:
     redis:
       host: localhost
       port: 6379
       timeout: 2s   # 连不上 Redis 2 秒就报错，别让请求卡死（兜底意识）
-  # datasource:
-  #   url: jdbc:mysql://localhost:3306/ai_digest
-  #   username: root
-  #   password:
 # M4-a：项目自定义配置（@Value 读取）
 digest:
   # 降级演练开关：本地演示"源站全挂"时设为 true，生产永远 false
   simulate-down: false
+  # G01：只保留最近 N 小时内发布的文章（时间窗过滤）
+  # 优先用源站给的 publishedAt；源站没给时间时，退回用 fetchedAt（刚抓到的按新处理）
+  #
+  # ⚠ 改这个必须重启（@Value 启动时注入），重启后去日志里搜 [config] 确认生效
+  #
+  # G29-C：为什么是 72 而不是 24 ——
+  # 很多源（TLDR、arXiv、多数 Newsletter）的 pubDate **只精确到天**（全是 00:00:00 GMT），
+  # 发布时间被记到当天零点，导致 24h 窗口实际只有 0~24h 不定，取决于你在一天里什么时候跑。
+  # 实测 TLDR 116 条被整批拦下、DeepMind 100 条全军覆没，就是这个原因。
+  #
+  # 放宽到 72h 之后，「新鲜度」不再靠窗口把关，改由**去重指纹**负责 ——
+  # 一条内容你看过就不会再出现（Redis TTL 7 天 + MySQL 唯一索引永久兜底）。
+  # 代价：日报里可能出现 2~3 天前但你没看过的内容，所以**日报必须显示发布时间**（G03 验收项）。
+  window-hours: 72
+  # G32：广告/赞助位拦截。标题中命中任一关键词即剔除。
+  # 做成配置项而非硬编码：不同源的赞助标记写法不同，而「加源」应该是改配置的事、不该是改代码的事。
+  # ⚠ 改这里同样必须重启（@Value 启动时注入）
+  spam-keywords: "(Sponsor),Sponsored,[Ad]"
+  # G26：单源配额 —— 每次抓取该源最多贡献几条（0/不填 = 不限）。
+  # 为什么需要：各源产量差两个数量级（OpenAI 一天 1 条，arXiv 一天 245~273 条）。
+  # 没有配额时 arXiv 一家占全库 82%，日报被论文淹没。
+  # 注意：配额只管**条数**，管不了**挑哪几条**（那是 G27，尚未实现）。
+  #
+  # 这一层管的是**抓取**，管不了**版面** —— 已经躺在库里的历史条目不受它约束。
+  # 日报里单源占几条由下面的 max-items-per-source 控制（G34）。
+  source-quota:
+    arxiv-csai: 10          # 源已下线，配置保留（取消注释即可恢复）
+  # G24：源级时间窗（小时）。不填 = 跟随上面的全局 window-hours。
+  #
+  # 为什么需要它：各源更新频率差两个数量级，一个窗口卡不住所有源。
+  # 官方博客（OpenAI / DeepMind）是**周级**更新 —— 四天前发的东西你大概率还没看过，
+  # 按 72h 窗口会被整批拦下（实测 DeepMind 100 条全军覆没，就是这个原因）；
+  # 而聚合站（TLDR）日更，两天前的内容确实已经过期了。
+  #
+  # 给低频官方源放宽到 168h，代价是日报里可能混入一周前的旧闻 ——
+  # 这个代价能被接受，是因为**去重指纹保证了它只出现一次**（看过就不再来），
+  # 而且日报会显示发布时间（G30），读者自己能判断。
+  source-window:
+    # ⚠ 这两个值是**实测校准过两次**的，不要凭感觉改：
+    # - deepmind 168h：真·周级更新，9-13 实测 72h 窗口下 100 条全军覆没、放宽后出 1 条；
+    # - openai 96h：**曾经也设 168h，实测放进来 8 条里 7 条是 5 天前**（它并非周级源，
+    #   72h 内曾有 11 条新）。降到 96h —— 放宽窗口的收益是"别漏掉低频源"，
+    #   给一个本身高产的源放宽，只会让日报塞满旧闻。
+    # 判据：看 /daily 的 relativeTime 分布，若某源的"N 天前"占比过半，说明它的窗口给大了。
+    openai: 96
+    deepmind: 168
+  # G22：源权重。数字越大，该源的内容在日报里排得越靠前。
+  #
+  # 用途要说清：它影响的是**日报编排时的跨源排序**（给高可信源加权），
+  # 不是"每源能进几条"（那是 max-items-per-source）。
+  # 加权的量纲是"小时"：weight=100 相当于把发布时间往前推 ${weight-bonus-hours} 小时再比。
+  #
+  # 定权重的依据（不是拍脑袋）：
+  #   openai / deepmind = 100：一手信源，内容即结论，无需二次核实；
+  #   qbitai / infoq     =  60：有编辑审核的媒体，二手但可信；
+  #   tldr-ai            =  40：社区聚合 Newsletter，信噪比高但可能转述失真；
+  #   ruanyifeng         =  30：个人周刊，视角有价值但选题偏个人兴趣。
+  source-weight:
+    openai: 100
+    deepmind: 100
+    qbitai: 60
+    infoq: 60
+    tldr-ai: 40
+    ruanyifeng: 30
+  # 权重换算成多少个"小时的时间加成"。即 weight=100 且本值=24 时，
+  # 该源的条目在排序时相当于比实际发布时间新 24 小时。
+  # 调大 = 权重更霸道（高权源长期占据头条）；调小 = 更接近纯按时间排。
+  weight-bonus-hours: 24
+  # G05：FetchResult.titles 放几条标题（演示/日志用）。
+  # 注意：这是**截断后的样本**，不能拿它做任何比例类判断 —— 我为此翻过一次车。
+  latest-titles-per-source: 5
+  # G34：同一份日报里，单个源最多占几条。0 = 不限。
+  #
+  # 为什么抓取配额之外还要这一层：实测 84 条候选里 InfoQ 有 20 条，按时间倒序取 Top 30
+  # 的结果是 InfoQ 独占 12 条 —— 而 TLDR 的 30 条**一条都没进去**（它 pubDate 只精确到天，
+  # 发布时间被记成当天 08:00，排序天然输给带精确时间戳的源）。
+  # 没有这一层，"每日 AI 简报"会变成某个单一源的今日更新。
+  # 被这一层挤掉的条目仍保持"未编排"，调宽配额后还有机会进来。
+  max-items-per-source: 8
+  # G10：出报档位。cron 外置，改时间不用改代码。
+  cron:
+    # 早间档：07:00。注意这是**触发**时间，不是出报时间 —— 要留出抓取+摘要的提前量
+    morning: "0 0 7 * * *"
+    # 晚间档：默认 "-" = 禁用（Spring 的 CRON_DISABLED）。
+    # 需要第二档时直接填表达式，例如 "0 0 21 * * *"，无需改代码
+    evening: "-"
+  # G38 / D8：生命周期。三层里只有「日报成品」这一层会被清理。
+  #
+  # 为什么不清理 article（索引条）：它是年报与「这条内容已归档」的唯一依据（D8 方案乙）。
+  # 日报成品只是索引条的一个视图，删了可以重编；索引条删了就真的没了。
+  retention:
+    # 日报成品保留多少天。0 或负数 = 永不清理。
+    digest-days: 180
+    # 清理任务的 cron。默认 "-" = 禁用（Spring 的 CRON_DISABLED）。
+    # 现在数据量小，跑了也只是空转；等真的需要时改成 "0 30 4 * * *" 之类即可。
+    # ⚠ 启用前先读 RetentionCleanupScheduler 的类注释：删掉日报会让**日报页链接**失效，
+    #   转发必须走原文 URL（D9），两个决策是配套的。
+    cron: "-"
   rate-limit:
     # 桶容量：一次最多放行几个请求（突发容忍度）
     capacity: 3
     # 补令牌速度：每秒补几个（0.2 = 5 秒补 1 个）
     refill-per-sec: 0.2
+  # G20：出网代理。留空 = 直连；填 host+port = 所有抓取走代理。
+  # 网络可达性是运行环境的事，不该写死在代码里 —— 换机器只改这里。
+  http:
+    proxy-host: ""
+    proxy-port: 0
+# M4-b：LLM 配置。默认 enabled=false → 走 MockLlmService，不花钱也能跑通全链路。
+llm:
+  # AD-51：默认开真实调用，因为下面已经配好了 DeepSeek 且 key 从环境变量读。
+  # 想退回 Mock 不花钱跑链路：启动时加 -DLLM_ENABLED=false（或设同名环境变量）。
+  enabled: ${LLM_ENABLED:true}
+  # 换成别家就改这两行（协议都是 OpenAI 兼容的 /chat/completions）：
+  #   通义  https://dashscope.aliyuncs.com/compatible-mode/v1  + qwen-plus
+  #   本地  http://localhost:11434/v1                          + qwen2.5
+  #
+  # ⚠ DeepSeek 官方 base-url 是 https://api.deepseek.com（**不带 /v1**）。
+  #   实测带 /v1 也能通（它做了兼容），但以官方写法为准，少一层不确定性。
+  #   代码里会再拼上 /chat/completions。
+  base-url: ${LLM_BASE_URL:https://api.deepseek.com}
+
+  # AD-51：API Key **只从环境变量读**，规则同上面的 MYSQL_PWD（G18）——
+  # 这份 yml 是要进 git 的简历项目，key 写进去就等于公开，且历史提交里删不掉。
+  # 没设环境变量时这里是空串，调用会失败并走降级（日报照样出，只是没机器摘要），
+  # 报错明确、立刻能定位。**宁可显式失败，不要静默泄露。**
+  #
+  # 设置方式（一次设置永久生效，之后新开终端即可）：
+  #   setx LLM_API_KEY sk-你的密钥
+  api-key: ${LLM_API_KEY:}
+
+  # AD-52：模型名必须用 /models 查出来的真实值，不能凭印象填。
+  # 2026-09-13 实测本 key 的可用模型只有两个：
+  #   deepseek-flash   —— 快、便宜，摘要场景够用（默认）
+  #   deepseek-v4-pro  —— 思考型，响应里多一个 reasoning_content 字段，慢且贵
+  # 曾经填 deepseek-chat 也能通（服务端做了别名映射，响应里返回的 model 是 deepseek-flash），
+  # 但别名映射不是契约，哪天取消就直接 400。用清单里的名字才稳。
+  model: ${LLM_MODEL:deepseek-flash}
+  # AD-55：单次调用超时（秒）。**从 20 提到 60**。
+  #
+  # 实测依据（9-13，deepseek-flash 思考型模型）：
+  #   - 单条摘要（含思考）约 2~4 秒；
+  #   - 整份 18 条日报综述约 25~40 秒 —— 20 秒必然超时，三次重试全废后走降级。
+  # 更关键的是代码里**漏设了 readTimeout**（OkHttp 默认 10 秒）导致 10 秒就被掐断，
+  # 已一并修掉（见 OpenAiLlmService 构造器）。光把这里的数字调大是治不好的。
+  #
+  # 代价：一个卡住的请求最多占线程 60 秒。这两个接口是人工/定时任务触发，
+  # 不像 C 端接口那样高并发，可以接受；真要做成高并发入口应改异步 + 独立线程池。
+  timeout-seconds: 60
+  max-retries: 2
+  temperature: 0.3
+  max-articles: 30
+  # AD-50 / AD-53：单条摘要的输出上限（token），0 = 不限。
+  #
+  # ⚠ 为什么是 800 而不是"一句话该有的 150"（这个数是 9-13 真机踩出来的）：
+  # deepseek-flash 是**思考型**模型，响应里除了 content 还有 reasoning_content（思考过程），
+  # 而 max_tokens 把思考和正文**一起算**。给 150 的后果是模型光思考就用光额度，
+  # 正文被截成空串 —— 表现是 HTTP 200 但 content 为空，18 条只成功 3 条。
+  # 800 = 思考约 300~500 + 正文约 100，留足余量。
+  #
+  # 换用非思考型模型（或本地 ollama）后可以调回 150~200，省钱。
+  # 代码里还有第二道保险：检测到 finish_reason=length 且正文为空时，自动放宽到不限输出重试一次。
+  one-max-tokens: 800
+  # J8：每天最多加工多少条（0 = 不限）。这是钱的总闸。
+  #
+  # 为什么必须卡：接真 API 之后每条加工都是钱，而这条链路每天自动跑一次。
+  # 一旦出现「代码 bug 重复加工」或「日报条目暴涨到几百条」，
+  # 没有闸门的下场是第二天早上看到账单才发现问题 —— 额度必须在调用**之前**卡住。
+  # 预算耗尽不会让日报出不来，只是那些条目没有机器改写摘要（页面自动显示源站原摘要），
+  # 这正是「贵的层只能锦上添花」的落地。
+  #
+  # 注意 max-articles(=30) 是**单份日报**的上限，daily-budget 是**一整天**的上限，
+  # 两个维度：一天可能生成多期日报（早/晚档），也可能重复触发 enrich。
+  daily-budget: 50
 server:
   port: 8080
 logging:

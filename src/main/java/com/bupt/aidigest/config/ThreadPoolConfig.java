@@ -34,6 +34,26 @@ public class ThreadPoolConfig {
                 new ThreadPoolExecutor.CallerRunsPolicy()); // 拒绝策略：调用者自己跑
     }
 
+    /**
+     * M6-SSE：流式推送专用线程池。
+     *
+     * <p>为什么不跟 fetcherExecutor 共用一个池？—— **线程池隔离（舱壁模式）**：
+     * 1. **任务性质不同**：抓取是"几百毫秒就完事"的短任务；SSE 是"占着线程几十秒"的长任务。
+     *    混在一个池里，几个流式请求就能把抓取线程全占死，定时任务直接不干活。
+     * 2. **拒绝策略不同**：fetcher 用 CallerRuns（让提交者自己跑，不丢任务）；
+     *    但 SSE 让 Tomcat 线程自己跑 = 把 HTTP 连接池打满，这里必须 Abort（拒绝就拒绝）。
+     */
+    @Bean("sseExecutor")
+    public ThreadPoolExecutor sseExecutor() {
+        return new ThreadPoolExecutor(
+                4,                              // 核心：同时能撑 4 条流
+                16,                             // 最大：峰值扩到 16 条
+                60L, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(100),  // 有界：最多再排 100 条，防 OOM
+                namedThreadFactory("sse-"),
+                new ThreadPoolExecutor.AbortPolicy()); // 满了直接拒绝，浏览器会重连
+    }
+
     private ThreadFactory namedThreadFactory(String prefix) {
         AtomicInteger seq = new AtomicInteger(1);
         return runnable -> {
