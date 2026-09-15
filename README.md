@@ -10,29 +10,6 @@
 - 覆盖后端核心链路：定时调度、并发抓取、缓存与去重、限流降级、持久化、第三方 API 集成、可观测。
 - LLM 集成带**预算闸门与超时降级**：模型挂了日报照样出，只是没机器摘要。
 
-## 项目模块 ↔ Java 后端 / AI 应用常见面试考点
-
-| 考点类别 | 本项目对应模块 | 关联知识点 |
-|---|---|---|
-| 一、数据、接口与类型契约 | 数据模型 DTO、多源适配接口契约 | 数据结构、序列化 |
-| 二、高并发、流式响应与异步处理 | 线程池并发抓取、CompletableFuture、SSE 流式输出 | 并发编程（AQS / 线程池） |
-| 三、状态管理、业务流程与架构 | Pipeline 编排、调度/去重状态、配置 | 系统设计 |
-| 四、性能、安全、成本与数据持久化 | Redis 去重/缓存、MySQL 存储、令牌桶限流 | Redis、MySQL 锁 / MVCC |
-| 五、工程化、运维与可观测性 | 日志、Metrics、健康检查、Docker | 工程素养 |
-| 六、核心 AI 特性与集成 | LLM API 集成、Prompt 管理、重试降级、RAG | AI 应用 |
-
-## 构建顺序（每个模块 = 一次"讲解 + 可运行代码 + 面试追问"）
-
-- **M0** 初始化：Spring Boot + Maven + 模块划分（✅ 骨架跑通：`Started AiDailyDigestApplication in ~5s`，Tomcat 8080）
-- **M1** 数据模型与接口契约（类别一）：`SourceArticle` DTO、多源 `Fetcher` 适配接口（✅ 完成：`RssFetcher` 兼容 Atom + RSS 2.0，`FetcherConfig` 注册三源，**加新源 = 加一个 `@Bean`，上层零改动**）
-- **M2** 定时调度 + 并发抓取（类别二）：`@Scheduled` + `ThreadPoolExecutor` + `CompletableFuture` + 超时/异常隔离（✅ 完成：`/api/digest/run` 实测两源并发，总耗时 ~870ms < 串行 ~1.6s，线程 fetcher-1/fetcher-2）
-- **M3** 清洗与去重（类别四）：Redis SETNX 指纹去重 + latest 读缓存（✅ 完成：两连跑 new 43→0 / dup 0→43；latest 0.32s→0.054s，TTL 2003s=30min+随机）
-- **M4-a** 限流 + 降级（类别四/系统设计）：手写令牌桶 `TokenBucketLimiter` + 降级到旧数据（✅ 完成：/run 连打 5 次 = 200/200/200/**429/429**；`--digest.simulate-down=true` 下 /latest 返回 `degraded=true` 且仍有 3 源旧数据）
-- **M4-b** LLM 集成（类别六）：API 调用 + Prompt 模板（⏳ 需 API Key，未开始）
-- **M5** 持久化（类别四）：MySQL 存日报 + 历史检索（RAG 雏形）
-- **M6** 推送（类别二/三）：邮件 + Web（SSE 流式输出 LLM 结果）
-- **M7** 可观测与部署（类别五）：日志 / Metrics / 健康检查 / Docker
-- **M8** 简历叙事 + 20 分钟答辩稿：把真实数据回填简历
 
 ## 怎么用这个项目
 
@@ -42,15 +19,14 @@
 
 - JDK 17、Maven 3.9+
 - `mvn clean install` 拉依赖
-- Redis（M3 起）、MySQL（M5 起）本地或 Docker
-- LLM API Key（M4 起，可用免费额度）
+- Redis、MySQL本地或 Docker
+- LLM API Key
 
 ## 怎么跑起来（本机实测）
 
-> ⚠️ Git Bash 里的 `mvn` 是坏的（classworlds 报错），**必须用 `mvn.cmd`**。
-> ⚠️ 本机全局 JAVA_HOME 是 JDK 24（Spring 官方只支持到 22）。**已装本地 JDK 21（`C:\Users\19284\jdk-21`），跑项目请用 `dev-run.cmd`**（它临时切 JAVA_HOME，不动系统全局）。
+> ⚠️  `mvn.cmd`。
+> ⚠️ 本地 JDK 21。
 
-**推荐：双击或命令行执行 `dev-run.cmd`**（用 JDK 21 + mvn.cmd，一键启动）。
 
 或手动：
 ```powershell
@@ -89,11 +65,11 @@ curl http://localhost:8080/api/digest/run
 > 注意：InfoQ 是 RSS 2.0，与 Atom 有 3 处格式差异（entry/item、link 属性 vs 文本、时间格式），
 > 已在 `RssFetcher` 内部全部兼容 —— **上层代码零改动**。
 
-## M3：Redis 去重 + 缓存（2026-09-08 实测）
+## Redis 去重 + 缓存（2026-09-08 实测）
 
 **环境**：Docker Desktop + `redis:7` 容器（`docker run -d -p 6379:6379 --name redis7 redis:7`；容器已存在时报 name 冲突，`docker start redis7` 即可）。
 
-**① 去重铁证**（清空指纹后连跑两次 `/api/digest/run`）：
+**① 去重**（清空指纹后连跑两次 `/api/digest/run`）：
 
 | 源 | 第 1 次 | 第 2 次 |
 |---|---|---|
