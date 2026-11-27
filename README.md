@@ -30,7 +30,7 @@
 
 或手动：
 ```powershell
-cd C:\Users\19284\WorkBuddy\2026-08-25-17-57-13\ai-daily-digest
+cd \ai-daily-digest
 set JAVA_HOME=C:\Users\19284\jdk-21
 D:\apache-maven-3.9.10-bin\apache-maven-3.9.10\bin\mvn.cmd spring-boot:run
 ```
